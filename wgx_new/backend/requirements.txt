@@ -1,0 +1,26 @@
+# FastAPI 核心
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.18
+
+# 数据库
+sqlalchemy==2.0.36
+pymysql==1.1.1
+
+# JWT 认证
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# 数据验证（FastAPI 内置 pydantic）
+pydantic==2.10.3
+pydantic-settings==2.7.0
+
+# CORS（FastAPI 内置）
+# python-dotenv==1.0.1  # 已由 pydantic-settings 管理
+
+# 文件处理
+aiofiles==24.1.0
+
+# 开发工具
+pytest==8.3.4
+httpx==0.28.1

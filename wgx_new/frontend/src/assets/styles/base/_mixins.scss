@@ -1,0 +1,107 @@
+// ========================================
+// 全局混入 (SCSS Mixins)
+// 对标 challenge-cup 项目 SCSS 架构规范
+// ========================================
+
+// ---- 响应式断点 ----
+@mixin respond-to($breakpoint) {
+  @if $breakpoint == 'sm' {
+    @media (max-width: $breakpoint-sm) {
+      @content;
+    }
+  } @else if $breakpoint == 'md' {
+    @media (max-width: $breakpoint-md) {
+      @content;
+    }
+  } @else if $breakpoint == 'lg' {
+    @media (max-width: $breakpoint-lg) {
+      @content;
+    }
+  } @else if $breakpoint == 'xl' {
+    @media (max-width: $breakpoint-xl) {
+      @content;
+    }
+  } @else if $breakpoint == 'xxl' {
+    @media (max-width: $breakpoint-xxl) {
+      @content;
+    }
+  }
+}
+
+// ---- Flex 布局快捷 ----
+@mixin flex-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+@mixin flex-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+@mixin flex-column {
+  display: flex;
+  flex-direction: column;
+}
+
+// ---- 文字省略 ----
+@mixin text-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@mixin text-ellipsis-multi($lines: 2) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: $lines;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// ---- 清除浮动 ----
+@mixin clearfix {
+  &::after {
+    content: '';
+    display: table;
+    clear: both;
+  }
+}
+
+// ---- 滚动条美化 ----
+@mixin custom-scrollbar($width: 6px, $thumb-color: #c0c4cc, $track-color: transparent) {
+  &::-webkit-scrollbar {
+    width: $width;
+    height: $width;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: $thumb-color;
+    border-radius: 3px;
+  }
+  &::-webkit-scrollbar-track {
+    background: $track-color;
+  }
+}
+
+// ---- 卡片样式 ----
+@mixin card-style {
+  background: $color-white;
+  border-radius: $border-radius-base;
+  box-shadow: $box-shadow-light;
+  padding: $spacing-lg;
+}
+
+// ---- 过渡动画 ----
+@mixin transition($properties: all) {
+  transition: $properties $transition-duration $transition-function;
+}
+
+// ---- 绝对居中 ----
+@mixin absolute-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
