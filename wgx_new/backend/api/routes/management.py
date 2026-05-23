@@ -738,8 +738,9 @@ def dashboard_stats(
     total_projects = projects_base.count()
     in_progress = projects_base.filter(RenewalProject.progress == "in_progress").count()
     completed = projects_base.filter(RenewalProject.progress == "completed").count()
+    planning = projects_base.filter(RenewalProject.progress == "pending").count()
 
-    # 资金统计 - 使用 fund_type 和 expense_type (DB 列)
+    # 资金统计
     fund_base = db.query(FundRecord)
     if target_community_id:
         fund_base = fund_base.join(RenewalProject, FundRecord.project_id == RenewalProject.id).filter(
@@ -747,31 +748,106 @@ def dashboard_stats(
         )
     total_fund = fund_base.with_entities(func.sum(FundRecord.amount)).scalar() or 0
 
-    # 最近隐患扫描
-    danger_query = db.query(HiddenDangerScan)
-    if target_community_id:
-        danger_query = danger_query.filter(HiddenDangerScan.community_id == target_community_id)
-    recent_dangers = danger_query.order_by(desc(HiddenDangerScan.scan_time)).limit(5).all()
-    recent_danger_items = [
-        {"id": d.id, "risk_level": d.risk_level or "low", "dangers_found": d.dangers_found or 0,
-         "scan_time": str(d.scan_time) if d.scan_time else None}
-        for d in recent_dangers
-    ]
+    # 项目类型分布统计（按 project_type 字段）
+    # 注意：数据库中 progress 字段的值是 planning/construction/completed
+    type_stats = db.query(
+        RenewalProject.project_type,
+        func.sum(func.if_(RenewalProject.progress == "completed", 1, 0)).label("completed"),
+        func.sum(func.if_(RenewalProject.progress == "construction", 1, 0)).label("construction"),
+        func.sum(func.if_(RenewalProject.progress == "planning", 1, 0)).label("planning"),
+    ).group_by(RenewalProject.project_type).having(func.count(RenewalProject.id) > 0).all()
 
-    # 审批待办数
-    pending_approvals = db.query(ApprovalRequest).filter(ApprovalRequest.status == "pending").count()
+    type_progress_stats = []
+    for ts in type_stats:
+        if ts.project_type:
+            type_progress_stats.append({
+                "type": ts.project_type,
+                "completed": ts.completed or 0,
+                "construction": ts.construction or 0,
+                "planning": ts.planning or 0,
+            })
+
+    # 资金按类型统计（按 expense_type 字段）
+    fund_by_type = db.query(
+        FundRecord.expense_type,
+        func.sum(FundRecord.amount).label("total")
+    ).group_by(FundRecord.expense_type).having(func.sum(FundRecord.amount) > 0).all()
+
+    fund_by_type_stats = {}
+    for fb in fund_by_type:
+        key = fb.expense_type if fb.expense_type else "未分类"
+        fund_by_type_stats[key] = float(fb.total) if fb.total else 0
+
+    # 近期项目（最近 5 个）
+    recent_projects_query = db.query(RenewalProject).order_by(desc(RenewalProject.created_at)).limit(5)
+    if target_community_id:
+        recent_projects_query = recent_projects_query.filter(RenewalProject.community_id == target_community_id)
+    recent_projects_list = recent_projects_query.all()
+
+    recent_projects = []
+    for p in recent_projects_list:
+        community = db.query(Community).filter(Community.id == p.community_id).first()
+        recent_projects.append({
+            "id": p.id,
+            "name": p.name,
+            "community_name": community.name if community else "未知小区",
+            "project_type_label": p.project_type or "未分类",
+            "progress": p.progress or "pending",
+        })
+
+    # 近期小区（最近 5 个）
+    recent_communities_query = db.query(Community).order_by(desc(Community.created_at)).limit(5)
+    if target_community_id:
+        recent_communities_query = recent_communities_query.filter(Community.id == target_community_id)
+    recent_communities_list = recent_communities_query.all()
+
+    recent_communities = []
+    for c in recent_communities_list:
+        proj_count = db.query(RenewalProject).filter(RenewalProject.community_id == c.id).count()
+        recent_communities.append({
+            "id": c.id,
+            "name": c.name,
+            "projects_count": proj_count,
+        })
+
+    # 待办事项（待审批请求）
+    pending_approvals_query = db.query(ApprovalRequest).filter(ApprovalRequest.status == "pending").order_by(desc(ApprovalRequest.created_at)).limit(5)
+    pending_approvals_list = pending_approvals_query.all()
+
+    todo_items = []
+    for a in pending_approvals_list:
+        project = db.query(RenewalProject).filter(RenewalProject.id == a.project_id).first()
+        community = None
+        if project:
+            community = db.query(Community).filter(Community.id == project.community_id).first()
+        todo_items.append({
+            "title": a.title,
+            "community": community.name if community else "未知小区",
+            "priority": "medium",
+            "priority_label": "中优先级",
+            "icon": "bi-file-earmark-check",
+            "deadline": str(a.created_at.date()) if a.created_at else "未知",
+            "link": f"/admin/approvals",
+        })
+
+    todo_count = db.query(ApprovalRequest).filter(ApprovalRequest.status == "pending").count()
 
     return {
         "success": True,
         "data": {
-            "total_communities": total_communities,
-            "total_projects": total_projects,
-            "in_progress_projects": in_progress,
-            "completed_projects": completed,
-            "total_fund": float(total_fund),
-            "total_residents": 0,
-            "pending_approvals": pending_approvals,
-            "recent_dangers": recent_danger_items,
+            "stats": {
+                "total_communities": total_communities,
+                "total_projects": total_projects,
+                "total_budget": float(total_fund),
+                "projects_completed": completed,
+            },
+            "recent_projects": recent_projects,
+            "recent_communities": recent_communities,
+            "todo_items": todo_items,
+            "todo_count": todo_count,
+            "type_progress_stats": type_progress_stats,
+            "fund_by_type_stats": fund_by_type_stats,
+            "total_all_fund": float(total_fund),
         },
     }
 

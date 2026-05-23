@@ -6,11 +6,9 @@
     </button>
 
     <!-- 左侧固定侧边栏 — 还原 Django backend/base.html 深色侧边栏 -->
-    <aside class="admin-sidebar" :class="{ collapsed: sidebarCollapsed }" @mouseenter="sidebarCollapsed = false" @mouseleave="sidebarCollapsed = true">
+    <aside class="admin-sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="sidebar-header">
-        <div class="sidebar-logo">
-          <i class="bi bi-building"></i>
-        </div>
+        <img src="/logo.png" alt="Logo" class="sidebar-logo" />
         <h4>城市更新平台</h4>
       </div>
 
@@ -248,8 +246,8 @@ const auth = useAuthStore()
 
 const searchQuery = ref('')
 
-// 侧边栏收起状态（默认收起）
-const sidebarCollapsed = ref(true)
+// 侧边栏收起状态（默认展开）
+const sidebarCollapsed = ref(false)
 
 // 分组折叠状态（默认全部折叠）
 const openGroups = reactive<Record<string, boolean>>({
@@ -438,14 +436,9 @@ function handleLogout() {
 .sidebar-logo {
   width: 44px;
   height: 44px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  color: #fff;
   flex-shrink: 0;
+  object-fit: contain;
 }
 
 .sidebar-header h4 {
