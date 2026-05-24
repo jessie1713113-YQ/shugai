@@ -13,6 +13,8 @@ from .management import (
     ApprovalRequest,
     HiddenDangerScan,
 )
+from .design import DesignPlan, DesignDrawing
+from .contract import Contract
 
 __all__ = [
     "AdminUser",
@@ -28,4 +30,7 @@ __all__ = [
     "DataReport",
     "ApprovalRequest",
     "HiddenDangerScan",
+    "DesignPlan",
+    "DesignDrawing",
+    "Contract",
 ]

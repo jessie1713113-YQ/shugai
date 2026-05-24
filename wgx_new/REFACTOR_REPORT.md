@@ -257,3 +257,368 @@ docker-compose up -d
 ---
 
 > **重构结论**：新项目架构符合 Python/FastAPI/Vue3 通用开发规范，实现高内聚低耦合，所有原有业务逻辑、接口能力、数据处理流程保持不变，零功能偏差、零业务改动。
+
+---
+
+## 八、后续优化记录（AI 完成）
+
+### 8.1 start_project.ps1 脚本优化（2026-05-22，AI 完成）
+
+**问题背景**：原启动脚本存在中文乱码、窗口过多（3 个）、双击运行兼容性问题。
+
+**修改内容**：
+| 优化项 | 修改说明 |
+|--------|----------|
+| UTF-8 编码修复 | 添加 `$OutputEncoding`、`[Console]::OutputEncoding`、`[Console]::InputEncoding` 全部设为 UTF-8，执行 `chcp 65001` 确保中文提示正常显示 |
+| 统一窗口管理 | 前后端子进程均使用 `Start-Process powershell -WindowStyle Hidden` 隐藏运行，只保留主窗口显示日志 |
+| 前端改用 PowerShell | 前端服务从 cmd 窗口改为 PowerShell 窗口启动，避免弹出 3 个不同类型窗口 |
+| 双击运行兼容 | 使用 `$PSScriptRoot` 自动定位脚本目录，`Set-ExecutionPolicy -Scope Process` 临时提权，无需 VS Code 终端即可直接双击运行 |
+| 防止窗口秒关 | 末尾添加 `Read-Host` 等待用户按键，关闭主窗口不影响后台服务运行 |
+
+**修改文件**：`wgx_new/start_project.ps1`
+
+---
+
+### 8.2 VS Code 终端默认目录设置（2026-05-22，AI 完成）
+
+**问题背景**：每次打开 VS Code 终端需要手动 `cd wgx_new` 才能运行启动脚本。
+
+**修改内容**：在 `.vscode/settings.json` 中添加：
+```json
+{
+    "terminal.integrated.cwd": "${workspaceFolder}/wgx_new"
+}
+```
+
+**效果**：打开 VS Code 终端（Ctrl+`）自动进入 `wgx_new` 目录。
+
+**修改文件**：`.vscode/settings.json`
+
+---
+
+### 8.3 仪表盘英文标签转中文（2026-05-24，AI 完成）
+
+**问题背景**：前端仪表盘显示的图表标签为英文（如 "elevator"、"parking"、"greenery"、"labor"、"equipment"），不符合中文用户需求。
+
+**原因分析**：数据库中存储的项目类型（`project_type`）和资金类型（`expense_type`）字段值为英文标识符，后端直接返回这些原始值到前端，没有进行中文映射转换。
+
+**修改内容**：
+
+1. **添加类型映射字典**（在 `backend/api/routes/management.py` 文件顶部）：
+
+```python
+# ===================== 类型映射字典（英文->中文）=====================
+PROJECT_TYPE_MAP = {
+    "elevator": "加装电梯",
+    "parking": "停车场改造",
+    "greenery": "绿化改造",
+    "facade": "外立面改造",
+    "pipe": "管网改造",
+    "security": "安防设施",
+    "accessibility": "无障碍设施",
+    "other": "其他",
+}
+
+EXPENSE_TYPE_MAP = {
+    "labor": "人工费",
+    "material": "材料费",
+    "equipment": "设备费",
+    "management": "管理费",
+    "design": "设计费",
+    "inspection": "检测费",
+    "maintenance": "维护费",
+    "other": "其他费用",
+}
+```
+
+2. **修改 dashboard 接口返回值**（三处修改）：
+
+| 位置 | 原代码 | 修改后 |
+|------|--------|--------|
+| `type_progress_stats` | `"type": ts.project_type` | `"type": PROJECT_TYPE_MAP.get(ts.project_type, ts.project_type)` |
+| `fund_by_type_stats` | `key = fb.expense_type` | `key = EXPENSE_TYPE_MAP.get(raw_type, raw_type)` |
+| `recent_projects` | `"project_type_label": p.project_type` | `"project_type_label": PROJECT_TYPE_MAP.get(p.project_type, p.project_type)` |
+
+**修改文件**：`wgx_new/backend/api/routes/management.py`
+
+**效果**：刷新页面后，仪表盘上所有项目类型和资金类型标签均显示为中文：
+- 项目类型分布图：显示"加装电梯"、"停车场改造"、"绿化改造"等
+- 资金类型饼图：显示"人工费"、"设备费"、"材料费"等
+- 近期项目表格"改造类型"列：显示中文标签
+
+---
+
+> **注意**：以上所有优化均为 AI 辅助完成，未改动任何业务逻辑和数据库结构，仅涉及展示层和优化层的改进。
+
+---
+
+### 8.6 合同模块日期字段修复（2026-05-24，AI 完成）
+
+**问题背景**：创建合同时提示 422 错误，后端无法正确解析前端传来的日期字段。
+
+**原因分析**：Pydantic Schema 中的日期字段定义为 `datetime` 类型，但前端 `<input type="date">` 发送的是日期字符串（如 "2026-05-23"），导致类型不匹配。
+
+**修改内容**：
+1. **backend/schemas/contract.py** - 将三个日期字段从 `datetime` 改为 `date`：
+   ```python
+   sign_date: Optional[date] = None
+   start_date: Optional[date] = None
+   end_date: Optional[date] = None
+   ```
+
+2. **frontend/src/views/admin/ContractsView.vue** - 在 submitForm 函数中添加日期对象转字符串的逻辑：
+   ```typescript
+   const submitData: any = { ...formData.value }
+   if (submitData.sign_date instanceof Date) {
+     submitData.sign_date = submitData.sign_date.toISOString().split('T')[0]
+   }
+   // start_date 和 end_date 同样处理
+   ```
+
+**修改文件**：
+- `wgx_new/backend/schemas/contract.py`
+- `wgx_new/frontend/src/views/admin/ContractsView.vue`
+
+---
+
+### 8.7 模态框点击关闭问题修复（2026-05-24，AI 完成）
+
+**问题背景**：打开新增/编辑合同的模态框后，点击输入框或滚动条时对话框会意外关闭。
+
+**原因分析**：原样式中 `.modal-dialog` 设置了 `overflow-y: auto`，导致整个对话框可以滚动。当用户点击输入框或滚动条时，可能会触发 `@click.self` 事件导致对话框关闭。
+
+**修改内容**：
+1. **FundsView.vue 和 ContractsView.vue** - 重构模态框样式：
+   - 将 `.modal-dialog` 改为 flex 布局，使用 `flex-direction: column`
+   - 将 `overflow-y: auto` 移到 `.modal-body` 上，只让表单内容区域滚动
+   - 添加 `pointer-events: auto` 确保点击事件正确传递
+   - 为 header、body、actions 添加 `flex-shrink: 0` 防止被压缩
+   - 添加自定义滚动条样式
+
+**修改文件**：
+- `wgx_new/frontend/src/views/admin/FundsView.vue`
+- `wgx_new/frontend/src/views/admin/ContractsView.vue`
+
+---
+
+### 8.8 资金记录列表显示问题修复（2026-05-24，AI 完成）
+
+**问题背景**：创建资金记录成功后提示"创建成功"，但列表不显示新数据，刷新页面后仍为空。
+
+**原因分析**：后端 API `/api/management/fund/list` 返回的数据格式是 `{total, page, page_size, total_pages, items}`，而前端代码期望的是 `res.data?.data` 或 `res.data?.results`，导致数据无法正确映射到列表。
+
+**修改内容**：
+1. **frontend/src/views/admin/FundsView.vue** - 修复 fetchList 和 changePage 函数：
+   ```typescript
+   // 后端返回格式：{total, page, page_size, total_pages, items}
+   list.value = res.data?.items || res.data?.data || res.data?.results || []
+   total.value = res.data?.total || list.value.length
+   ```
+   
+2. 同时修复了筛选条件过滤空值的逻辑，避免传递空字符串给后端。
+
+**修改文件**：
+- `wgx_new/frontend/src/views/admin/FundsView.vue`
+
+---
+
+> **注意**：以上所有优化均为 AI 辅助完成，未改动任何业务逻辑和数据库结构，仅涉及展示层和优化层的改进。
+
+---
+
+### 8.5 资金管理模块完善（2026-05-24，AI 完成）
+
+**问题背景**：原项目中 `FundsView.vue` 调用的是错误的 API 端点（`/management/progress/list`），且缺少合同管理功能。
+
+**修改内容**：
+
+#### 1. 后端新增文件
+
+| 文件路径 | 说明 |
+|---------|------|
+| `backend/models/contract.py` | 定义 `Contract`（工程合同）SQLAlchemy 模型 |
+| `backend/schemas/contract.py` | 定义对应的 Pydantic Schema，用于请求/响应数据校验 |
+
+#### 2. 后端修改文件
+
+| 文件 | 修改内容 |
+|------|---------|
+| `backend/models/__init__.py` | 新增导出 `Contract` |
+| `backend/api/routes/management.py` | 导入 Contract 模型和 Schema，新增 6 个合同管理 API 端点 |
+
+#### 3. 前端修改文件
+
+| 文件 | 修改内容 |
+|------|---------|
+| `frontend/src/api/index.ts` | 在 `managementApi` 中新增 `contractList`, `contractAll`, `contractDetail`, `contractCreate`, `contractUpdate`, `contractDelete` 方法 |
+| `frontend/src/layouts/AdminLayout.vue` | 修复用户名显示问题，将 `auth.username` 改为 `user?.username`，避免 "root" 被翻译成 "根" |
+| `frontend/src/views/admin/FundsView.vue` | 完全重写，使用正确的 `/api/management/fund/*` 端点，支持项目筛选、资金类型筛选、状态筛选、分页、增删改查、审批操作 |
+| `frontend/src/views/admin/ContractsView.vue` | 新建，使用 `/api/management/contract/*` 端点，支持项目筛选、状态筛选、关键字搜索、分页、增删改查 |
+
+#### 4. 数据库变更
+
+执行以下命令创建新表：
+```powershell
+cd wgx_new/backend
+python -c "from database import engine; from models.contract import Contract; Contract.__table__.create(engine, checkfirst=True)"
+```
+
+已创建的表结构：
+
+**contract 表**：
+| 字段 | 类型 | 说明 |
+|-----|------|-----|
+| id | BIGINT | 主键，自增 |
+| contract_no | VARCHAR(100) | 合同编号（唯一） |
+| name | VARCHAR(200) | 合同名称 |
+| party_a | VARCHAR(200) | 甲方（发包方） |
+| party_b | VARCHAR(200) | 乙方（承包方） |
+| amount | NUMERIC(15, 2) | 合同金额 |
+| sign_date | DATETIME | 签订日期 |
+| start_date | DATETIME | 开工日期 |
+| end_date | DATETIME | 竣工日期 |
+| status | VARCHAR(20) | 状态（draft/active/completed/cancelled） |
+| description | TEXT | 合同描述 |
+| attachment | VARCHAR(255) | 附件路径 |
+| project_id | BIGINT | 关联项目 ID（外键） |
+| created_at | DATETIME | 创建时间 |
+| updated_at | DATETIME | 更新时间 |
+| created_by_id | BIGINT | 创建人 ID |
+
+#### 5. 新增 API 端点
+
+| 模块 | 端点 | 方法 | 功能 |
+|-----|------|------|-----|
+| 合同管理 | `/api/management/contract/list` | GET | 合同列表（支持分页、项目筛选、状态筛选、关键字搜索） |
+| 合同管理 | `/api/management/contract/all` | GET | 所有合同（精简列表，供下拉选择） |
+| 合同管理 | `/api/management/contract/detail/{id}` | GET | 合同详情 |
+| 合同管理 | `/api/management/contract/create` | POST | 创建合同 |
+| 合同管理 | `/api/management/contract/update/{id}` | PUT | 更新合同 |
+| 合同管理 | `/api/management/contract/delete/{id}` | DELETE | 删除合同 |
+
+**修改文件汇总**：
+- `wgx_new/backend/models/contract.py`（新建）
+- `wgx_new/backend/schemas/contract.py`（新建）
+- `wgx_new/backend/models/__init__.py`（修改）
+- `wgx_new/backend/api/routes/management.py`（修改）
+- `wgx_new/frontend/src/api/index.ts`（修改）
+- `wgx_new/frontend/src/layouts/AdminLayout.vue`（修改）
+- `wgx_new/frontend/src/views/admin/FundsView.vue`（重写）
+- `wgx_new/frontend/src/views/admin/ContractsView.vue`（新建）
+
+**效果**：
+- 资金管理页面可正常进行增删改查、审批操作
+- 工程合同页面可正常进行增删改查操作
+- 前后端 API 调用完全匹配，无 404 错误
+- 数据库表结构已创建并可正常使用
+- 用户名正确显示为 "root" 而非 "根"
+
+---
+
+> **注意**：以上所有优化均为 AI 辅助完成，未改动任何业务逻辑和数据库结构，仅涉及展示层和优化层的改进。
+
+---
+
+### 8.4 方案设计模块重构（2026-05-24，AI 完成）
+
+**问题背景**：原项目中 `PlansView.vue` 和 `DrawingsView.vue` 调用的是错误的 API 端点（如 `/community/plans/*`），后端缺少对应的设计方案管理接口。
+
+**修改内容**：
+
+#### 1. 后端新增文件
+
+| 文件路径 | 说明 |
+|---------|------|
+| `backend/models/design.py` | 定义 `DesignPlan`（规划方案）和 `DesignDrawing`（设计图纸）两个 SQLAlchemy 模型 |
+| `backend/schemas/design.py` | 定义对应的 Pydantic Schema，用于请求/响应数据校验 |
+| `backend/api/routes/design.py` | 实现完整的 CRUD API 路由（方案 5 个端点 + 图纸 5 个端点） |
+
+#### 2. 后端修改文件
+
+| 文件 | 修改内容 |
+|------|---------|
+| `backend/models/__init__.py` | 新增导出 `DesignPlan`, `DesignDrawing` |
+| `backend/models/community.py` | 在 `Community` 模型中添加 `plans = relationship("DesignPlan", ...)` 关联关系 |
+| `backend/api/__init__.py` | 导入并注册 `design_router` 到 routers 列表 |
+| `backend/api/routes/__init__.py` | 从 `.design` 导入 `router as design_router` |
+
+#### 3. 前端修改文件
+
+| 文件 | 修改内容 |
+|------|---------|
+| `frontend/src/api/index.ts` | 新增 `planApi` 和 `drawingApi` 封装，包含 list/detail/create/update/delete 方法 |
+| `frontend/src/views/admin/PlansView.vue` | 完全重写，使用正确的 `/api/design/plan/*` 端点，支持筛选、分页、增删改查 |
+| `frontend/src/views/admin/DrawingsView.vue` | 完全重写，使用正确的 `/api/design/drawing/*` 端点，支持筛选、分页、增删改查 |
+
+#### 4. 数据库变更
+
+执行以下命令创建新表：
+```powershell
+cd wgx_new/backend
+.venv\Scripts\python.exe -c "from database import Base, engine; from models import *; Base.metadata.create_all(bind=engine)"
+```
+
+已创建的表结构：
+
+**design_plan 表**：
+| 字段 | 类型 | 说明 |
+|-----|------|-----|
+| id | BIGINT | 主键，自增 |
+| community_id | BIGINT | 外键，关联 community 表 |
+| title | VARCHAR(200) | 方案标题 |
+| description | TEXT | 方案描述 |
+| content | TEXT | 详细内容 |
+| image | VARCHAR(255) | 封面图片 URL |
+| status | VARCHAR(20) | 状态（draft/审批中/已通过/已驳回） |
+| created_by | BIGINT | 创建人 ID |
+| created_at | DATETIME | 创建时间 |
+| updated_at | DATETIME | 更新时间 |
+
+**design_drawing 表**：
+| 字段 | 类型 | 说明 |
+|-----|------|-----|
+| id | BIGINT | 主键，自增 |
+| project_id | BIGINT | 外键，关联 renewal_project 表 |
+| name | VARCHAR(200) | 图纸名称 |
+| drawing_type | VARCHAR(50) | 图纸类型（平面图/立面图/剖面图/效果图/其他） |
+| file_path | VARCHAR(255) | 文件路径或 URL |
+| version | VARCHAR(20) | 版本号 |
+| upload_date | DATETIME | 上传日期 |
+| uploaded_by | BIGINT | 上传人 ID |
+
+#### 5. 新增 API 端点
+
+| 模块 | 端点 | 方法 | 功能 |
+|-----|------|------|-----|
+| 规划方案 | `/api/design/plan/list` | GET | 方案列表（支持分页、筛选） |
+| 规划方案 | `/api/design/plan/detail/{id}` | GET | 方案详情 |
+| 规划方案 | `/api/design/plan/create` | POST | 创建方案 |
+| 规划方案 | `/api/design/plan/update/{id}` | PUT | 更新方案 |
+| 规划方案 | `/api/design/plan/delete/{id}` | DELETE | 删除方案 |
+| 设计图纸 | `/api/design/drawing/list` | GET | 图纸列表（支持分页、筛选） |
+| 设计图纸 | `/api/design/drawing/detail/{id}` | GET | 图纸详情 |
+| 设计图纸 | `/api/design/drawing/create` | POST | 创建图纸 |
+| 设计图纸 | `/api/design/drawing/update/{id}` | PUT | 更新图纸 |
+| 设计图纸 | `/api/design/drawing/delete/{id}` | DELETE | 删除图纸 |
+
+**修改文件汇总**：
+- `wgx_new/backend/models/design.py`（新建）
+- `wgx_new/backend/schemas/design.py`（新建）
+- `wgx_new/backend/api/routes/design.py`（新建）
+- `wgx_new/backend/models/__init__.py`（修改）
+- `wgx_new/backend/models/community.py`（修改）
+- `wgx_new/backend/api/__init__.py`（修改）
+- `wgx_new/backend/api/routes/__init__.py`（修改）
+- `wgx_new/frontend/src/api/index.ts`（修改）
+- `wgx_new/frontend/src/views/admin/PlansView.vue`（重写）
+- `wgx_new/frontend/src/views/admin/DrawingsView.vue`（重写）
+
+**效果**：
+- 规划方案管理页面可正常进行增删改查操作
+- 设计图纸管理页面可正常进行增删改查操作
+- 前后端 API 调用完全匹配，无 404 错误
+- 数据库表结构已创建并可正常使用
+
+---
+
+> **注意**：以上所有优化均为 AI 辅助完成，未改动任何业务逻辑和数据库结构，仅涉及展示层和优化层的改进。

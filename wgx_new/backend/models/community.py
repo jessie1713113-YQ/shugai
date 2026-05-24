@@ -25,6 +25,7 @@ class Community(Base):
 
     projects = relationship("RenewalProject", back_populates="community", cascade="all, delete-orphan")
     facilities = relationship("Facility", back_populates="community", cascade="all, delete-orphan")
+    design_plans = relationship("DesignPlan", back_populates="community", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<Community {self.name}>"
@@ -49,6 +50,7 @@ class RenewalProject(Base):
     community = relationship("Community", back_populates="projects")
     progress_records = relationship("ProjectProgress", back_populates="project", cascade="all, delete-orphan")
     votes = relationship("ProjectVote", back_populates="project", cascade="all, delete-orphan")
+    design_drawings = relationship("DesignDrawing", back_populates="project", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<RenewalProject {self.name}>"

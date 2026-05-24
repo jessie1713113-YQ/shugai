@@ -107,9 +107,16 @@ export const managementApi = {
   dangerUpdate: (id: number, data: any) => http.put(`/management/danger/update/${id}`, data),
   dangerResolve: (id: number, data: any) => http.post(`/management/danger/resolve/${id}`, data),
   dangerDelete: (id: number) => http.delete(`/management/danger/delete/${id}`),
+  // 合同
+  contractList: (params?: any) => http.get('/management/contract/list', { params }),
+  contractAll: () => http.get('/management/contract/all'),
+  contractDetail: (id: number) => http.get(`/management/contract/detail/${id}`),
+  contractCreate: (data: any) => http.post('/management/contract/create', data),
+  contractUpdate: (id: number, data: any) => http.put(`/management/contract/update/${id}`, data),
+  contractDelete: (id: number) => http.delete(`/management/contract/delete/${id}`),
   // 仪表盘
   dashboard: () => http.get('/management/dashboard'),
-  // AI分析
+  // AI 分析
   aiAnalyze: () => http.post('/management/ai-analyze'),
 }
 
@@ -124,6 +131,23 @@ export const feedbackApi = {
   voteList: (params?: any) => http.get('/feedback/vote/list', { params }),
   voteCreate: (data: any) => http.post('/feedback/vote/create', data),
   voteStats: (projectId: number) => http.get(`/feedback/vote/stats/${projectId}`),
+}
+
+// ---- 方案设计 ----
+export const planApi = {
+  list: (params?: any) => http.get('/design/plan/list', { params }),
+  detail: (id: number) => http.get(`/design/plan/detail/${id}`),
+  create: (data: any) => http.post('/design/plan/create', data),
+  update: (id: number, data: any) => http.put(`/design/plan/update/${id}`, data),
+  delete: (id: number) => http.delete(`/design/plan/delete/${id}`),
+}
+
+export const drawingApi = {
+  list: (params?: any) => http.get('/design/drawing/list', { params }),
+  detail: (id: number) => http.get(`/design/drawing/detail/${id}`),
+  create: (data: any) => http.post('/design/drawing/create', data),
+  update: (id: number, data: any) => http.put(`/design/drawing/update/${id}`, data),
+  delete: (id: number) => http.delete(`/design/drawing/delete/${id}`),
 }
 
 export default http

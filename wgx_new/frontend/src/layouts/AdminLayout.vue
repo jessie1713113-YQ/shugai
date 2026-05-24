@@ -191,7 +191,7 @@
         <div class="sidebar-user">
           <div class="sidebar-avatar">{{ (auth.username || 'A').charAt(0) }}</div>
           <div class="sidebar-user-info">
-            <span class="sidebar-username">{{ auth.username || '管理员' }}</span>
+            <span class="sidebar-username">{{ user?.username || '管理员' }}</span>
             <span class="sidebar-role">{{ roleLabel }}</span>
           </div>
         </div>
@@ -216,7 +216,7 @@
           <div class="topbar-user">
             <div class="topbar-avatar" :title="auth.username">{{ (auth.username || 'A').charAt(0) }}</div>
             <div class="topbar-user-detail">
-              <span class="topbar-username">{{ auth.username || '管理员' }}</span>
+              <span class="topbar-username">{{ user?.username || '管理员' }}</span>
               <span class="topbar-role-tag">{{ roleLabel }}</span>
             </div>
           </div>
@@ -243,6 +243,7 @@ import { useAuthStore } from '@/stores'
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
+const user = auth.user
 
 const searchQuery = ref('')
 

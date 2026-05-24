@@ -12,7 +12,7 @@ from database import get_db
 from models import (
     RenewalProject, ProjectProgress, FundRecord,
     ComplianceCheck, DataReport, ApprovalRequest, HiddenDangerScan,
-    AdminUser, Community,
+    AdminUser, Community, Contract,
 )
 from schemas.community import RenewalProjectCreate, RenewalProjectUpdate, RenewalProjectResponse
 from schemas.management import (
@@ -23,10 +23,34 @@ from schemas.management import (
     ApprovalRequestCreate, ApprovalRequestApprove, ApprovalRequestResponse,
     HiddenDangerScanCreate, HiddenDangerScanUpdate, HiddenDangerScanResolve, HiddenDangerScanResponse,
 )
+from schemas.contract import ContractCreate, ContractUpdate, ContractResponse
 from auth import require_admin, get_current_admin_id
 from utils import paginate, success_response, update_model_instance
 
 router = APIRouter(prefix="/api/management", tags=["管理功能"])
+
+# ===================== 类型映射字典（英文->中文）=====================
+PROJECT_TYPE_MAP = {
+    "elevator": "加装电梯",
+    "parking": "停车场改造",
+    "greenery": "绿化改造",
+    "facade": "外立面改造",
+    "pipe": "管网改造",
+    "security": "安防设施",
+    "accessibility": "无障碍设施",
+    "other": "其他",
+}
+
+EXPENSE_TYPE_MAP = {
+    "labor": "人工费",
+    "material": "材料费",
+    "equipment": "设备费",
+    "management": "管理费",
+    "design": "设计费",
+    "inspection": "检测费",
+    "maintenance": "维护费",
+    "other": "其他费用",
+}
 
 
 # ===================== 改造项目CRUD RenewalProject =====================
@@ -760,8 +784,10 @@ def dashboard_stats(
     type_progress_stats = []
     for ts in type_stats:
         if ts.project_type:
+            # 将英文项目类型转换为中文显示
+            type_label = PROJECT_TYPE_MAP.get(ts.project_type, ts.project_type)
             type_progress_stats.append({
-                "type": ts.project_type,
+                "type": type_label,
                 "completed": ts.completed or 0,
                 "construction": ts.construction or 0,
                 "planning": ts.planning or 0,
@@ -775,7 +801,9 @@ def dashboard_stats(
 
     fund_by_type_stats = {}
     for fb in fund_by_type:
-        key = fb.expense_type if fb.expense_type else "未分类"
+        # 将英文资金类型转换为中文显示
+        raw_type = fb.expense_type if fb.expense_type else "未分类"
+        key = EXPENSE_TYPE_MAP.get(raw_type, raw_type)
         fund_by_type_stats[key] = float(fb.total) if fb.total else 0
 
     # 近期项目（最近 5 个）
@@ -787,11 +815,13 @@ def dashboard_stats(
     recent_projects = []
     for p in recent_projects_list:
         community = db.query(Community).filter(Community.id == p.community_id).first()
+        # 将英文项目类型转换为中文显示
+        type_label = PROJECT_TYPE_MAP.get(p.project_type, p.project_type) if p.project_type else "未分类"
         recent_projects.append({
             "id": p.id,
             "name": p.name,
             "community_name": community.name if community else "未知小区",
-            "project_type_label": p.project_type or "未分类",
+            "project_type_label": type_label,
             "progress": p.progress or "pending",
         })
 
@@ -892,3 +922,197 @@ def ai_analyze(
             "recent_progress": progress_items,
         },
     }
+
+
+# ===================== 合同管理 Contract =====================
+@router.get("/contract/list")
+def contract_list(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=100),
+    project_id: Optional[int] = Query(default=None),
+    status_filter: Optional[str] = Query(default=None),
+    keyword: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+    user_info: dict = Depends(require_admin),
+):
+    """获取合同列表"""
+    query = db.query(Contract)
+    if project_id is not None:
+        query = query.filter(Contract.project_id == project_id)
+    if status_filter:
+        query = query.filter(Contract.status == status_filter)
+    if keyword:
+        query = query.filter(
+            (Contract.name.contains(keyword)) |
+            (Contract.contract_no.contains(keyword))
+        )
+
+    total = query.count()
+    offset = (page - 1) * page_size
+    contracts = query.order_by(desc(Contract.created_at)).offset(offset).limit(page_size).all()
+
+    items = []
+    for c in contracts:
+        # 获取项目名称
+        project_name = None
+        if c.project_id:
+            project = db.query(RenewalProject).filter(RenewalProject.id == c.project_id).first()
+            project_name = project.name if project else None
+
+        item = ContractResponse(
+            id=c.id,
+            contract_no=c.contract_no,
+            name=c.name,
+            party_a=c.party_a,
+            party_b=c.party_b,
+            amount=float(c.amount) if c.amount else 0.0,
+            sign_date=c.sign_date,
+            start_date=c.start_date,
+            end_date=c.end_date,
+            status=c.status or "draft",
+            description=c.description or "",
+            attachment=c.attachment or "",
+            project_id=c.project_id,
+            created_by_id=c.created_by_id,
+            created_at=c.created_at,
+            updated_at=c.updated_at,
+        ).model_dump()
+        item["project_name"] = project_name
+        items.append(item)
+
+    return paginate(items, total, page, page_size)
+
+
+@router.get("/contract/all")
+def contract_all(
+    db: Session = Depends(get_db),
+    user_info: dict = Depends(require_admin),
+):
+    """获取所有合同（精简列表）"""
+    contracts = db.query(Contract).order_by(desc(Contract.created_at)).all()
+    items = [
+        {
+            "id": c.id,
+            "contract_no": c.contract_no,
+            "name": c.name,
+            "status": c.status or "draft",
+        }
+        for c in contracts
+    ]
+    return {"success": True, "data": items}
+
+
+@router.get("/contract/detail/{contract_id}")
+def contract_detail(
+    contract_id: int,
+    db: Session = Depends(get_db),
+    user_info: dict = Depends(require_admin),
+):
+    """获取合同详情"""
+    c = db.query(Contract).filter(Contract.id == contract_id).first()
+    if not c:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="合同不存在")
+
+    project_name = None
+    if c.project_id:
+        project = db.query(RenewalProject).filter(RenewalProject.id == c.project_id).first()
+        project_name = project.name if project else None
+
+    item = ContractResponse(
+        id=c.id,
+        contract_no=c.contract_no,
+        name=c.name,
+        party_a=c.party_a,
+        party_b=c.party_b,
+        amount=float(c.amount) if c.amount else 0.0,
+        sign_date=c.sign_date,
+        start_date=c.start_date,
+        end_date=c.end_date,
+        status=c.status or "draft",
+        description=c.description or "",
+        attachment=c.attachment or "",
+        project_id=c.project_id,
+        created_by_id=c.created_by_id,
+        created_at=c.created_at,
+        updated_at=c.updated_at,
+    ).model_dump()
+    item["project_name"] = project_name
+    return {"success": True, "data": item}
+
+
+@router.post("/contract/create")
+def contract_create(
+    request: ContractCreate,
+    db: Session = Depends(get_db),
+    admin_id: int = Depends(get_current_admin_id),
+):
+    """创建合同"""
+    # 检查合同编号是否已存在
+    existing = db.query(Contract).filter(Contract.contract_no == request.contract_no).first()
+    if existing:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="合同编号已存在")
+
+    contract = Contract(
+        contract_no=request.contract_no,
+        name=request.name,
+        party_a=request.party_a,
+        party_b=request.party_b,
+        amount=request.amount,
+        sign_date=request.sign_date or datetime.now(),
+        start_date=request.start_date,
+        end_date=request.end_date,
+        status=request.status or "draft",
+        description=request.description or "",
+        attachment=request.attachment or "",
+        project_id=request.project_id,
+        created_by_id=admin_id,
+        created_at=datetime.now(),
+    )
+    db.add(contract)
+    db.commit()
+    db.refresh(contract)
+    return success_response("合同创建成功", {"id": contract.id})
+
+
+@router.put("/contract/update/{contract_id}")
+def contract_update(
+    contract_id: int,
+    request: ContractUpdate,
+    db: Session = Depends(get_db),
+    user_info: dict = Depends(require_admin),
+):
+    """更新合同"""
+    c = db.query(Contract).filter(Contract.id == contract_id).first()
+    if not c:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="合同不存在")
+
+    update_data = request.model_dump(exclude_unset=True)
+    
+    # 如果修改了合同编号，检查是否重复
+    if "contract_no" in update_data:
+        existing = db.query(Contract).filter(
+            Contract.contract_no == update_data["contract_no"],
+            Contract.id != contract_id
+        ).first()
+        if existing:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="合同编号已存在")
+
+    update_model_instance(c, update_data)
+    c.updated_at = datetime.now()
+    db.commit()
+    return success_response("合同更新成功")
+
+
+@router.delete("/contract/delete/{contract_id}")
+def contract_delete(
+    contract_id: int,
+    db: Session = Depends(get_db),
+    user_info: dict = Depends(require_admin),
+):
+    """删除合同"""
+    c = db.query(Contract).filter(Contract.id == contract_id).first()
+    if not c:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="合同不存在")
+    db.delete(c)
+    db.commit()
+    return success_response("合同已删除")
