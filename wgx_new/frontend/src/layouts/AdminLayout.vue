@@ -1,4 +1,4 @@
-<template>
+ <template>
   <div class="admin-layout" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
     <!-- 侧边栏折叠切换按钮（独立于侧边栏，避免 overflow 裁剪） -->
     <button class="sidebar-toggle" @click="sidebarCollapsed = !sidebarCollapsed" :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'">
@@ -184,6 +184,12 @@
             </a>
           </div>
         </div>
+
+        <!-- 数字大屏 -->
+        <a href="#" class="nav-item" @click.prevent="openScreen">
+          <i class="bi bi-display"></i>
+          <span>数字大屏</span>
+        </a>
       </nav>
 
       <!-- 侧边栏底部用户区 -->
@@ -303,6 +309,10 @@ const pageTitle = computed(() => {
   }
   return titles[route.path] || '后台管理'
 })
+
+function openScreen() {
+  window.open('/screen', '_blank')
+}
 
 function handleLogout() {
   auth.logout()

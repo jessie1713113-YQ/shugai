@@ -1,6 +1,6 @@
 # 项目现状文档 — wgx_new（老旧小区改造管理系统）
 
-> 生成时间：2026-05-26  
+> 生成时间：2026-05-26（更新于 2026-05-27）  
 > 项目根目录：`d:/SJX_python/wgx/wgx_new/`  
 > 迁移来源：原 Django 项目 `wgx/`（已弃用）
 
@@ -659,6 +659,7 @@ RenewalProject ──(project_id)──→ ProjectVote
 | 运维管理 | ManagementView.vue | ❌ | 仅有空壳页面 |
 | 维护管理 | MaintenanceView.vue | ❌ | 仅有空壳页面 |
 | 隐患管理 | HazardsView.vue | ⚠️ | 基础 CRUD |
+| 数据大屏 | ScreenView.vue | ✅ | Cesium 3D地球 + 天地图 + 数据面板 |
 | 布局 | AdminLayout.vue | ✅ | 侧边栏 + 路由嵌套 |
 | 导航守卫 | 未登录拦截 | ✅ | router.beforeEach |
 
@@ -667,7 +668,7 @@ RenewalProject ──(project_id)──→ ProjectVote
 | 类别 | 完整数 | 部分数 | 空壳数 |
 |------|--------|--------|--------|
 | 后端 API (55个) | 51 | 4 (AI mock) | 0 |
-| 前端页面 (21个) | 2 | 10 | 8 |
+| 前端页面 (22个) | 3 | 10 | 8 |
 | 前端空壳页面 | 0 | 0 | Houses/Owners/Safety/Tasks/Surveys/Announcements/Management/Maintenance |
 
 ---
