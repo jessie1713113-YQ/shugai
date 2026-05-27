@@ -228,7 +228,7 @@ npm run dev
 ### 生产环境
 
 ```bash
-cd wgx_new
+cd wgx_newn
 docker-compose up -d
 ```
 
@@ -349,6 +349,97 @@ EXPENSE_TYPE_MAP = {
 ---
 
 > **注意**：以上所有优化均为 AI 辅助完成，未改动任何业务逻辑和数据库结构，仅涉及展示层和优化层的改进。
+
+---
+
+### 8.9 规划方案图片功能修复（2026-05-24，AI 完成）
+
+**问题背景**：规划方案模块的图片上传和显示存在多个问题：
+1. 数据库中存储的图片路径包含无效内容（如 `<template>`）
+2. 前端无法正确显示上传的图片
+3. 图片在列表中占据空间过大，布局不合理
+
+**修改内容**：
+
+#### 1. 后端新增图片上传接口
+
+| 文件 | 修改内容 |
+|------|---------|
+| `backend/api/routes/design.py` | 新增 `/api/design/plan/upload-image` POST 端点，支持 JPG/PNG/GIF/WEBP 格式，最大 2MB |
+
+#### 2. 前端修改 PlansView.vue
+
+| 修改项 | 说明 |
+|--------|------|
+| 封面图片输入改为上传组件 | 使用 `el-upload` 组件替代文本输入框 |
+| 添加图片验证函数 | `isValidImage()` 判断图片路径是否有效 |
+| 添加图片错误处理 | `handleImageError()` 处理图片加载失败 |
+| 添加占位区域样式 | 当图片无效时显示带图标的灰色占位区域 |
+
+#### 3. 前端 Vite 配置修复
+
+| 文件 | 修改内容 |
+|------|---------|
+| `frontend/vite.config.ts` | 新增 `/media` 路径代理，将图片请求转发到后端服务器 |
+
+```typescript
+server: {
+  proxy: {
+    '/api': { target: 'http://localhost:8000', changeOrigin: true },
+    '/media': { target: 'http://localhost:8000', changeOrigin: true },  // 新增
+  },
+}
+```
+
+#### 4. 图片布局优化
+
+| 修改项 | 原值 | 新值 |
+|--------|------|------|
+| 图片高度 | 180px | 120px |
+| 占位区域高度 | 180px | 120px |
+| 占位图标大小 | 48px | 32px |
+| 占位文字大小 | 14px | 12px |
+
+**修改文件汇总**：
+- `wgx_new/backend/api/routes/design.py`（修改）
+- `wgx_new/frontend/vite.config.ts`（修改）
+- `wgx_new/frontend/src/views/admin/PlansView.vue`（修改）
+
+**效果**：
+- 图片上传功能正常工作
+- 无效图片路径显示为"暂无图片"占位区域
+- 列表布局更加紧凑合理
+- 图片加载错误时有友好的错误提示
+
+---
+
+### 8.10 合同模块数据显示问题修复（2026-05-24，AI 完成）
+
+**问题背景**：合同管理页面显示"暂无合同数据"，但数据库中实际存在合同记录。
+
+**原因分析**：后端 `paginate` 函数返回的数据格式是 `{total, page, page_size, total_pages, items}`，而前端代码期望的是 `res.data?.data` 或 `res.data?.results`，没有匹配到 `items` 字段。
+
+**修改内容**：
+
+| 文件 | 修改内容 |
+|------|---------|
+| `frontend/src/views/admin/ContractsView.vue` | 修复 `fetchList` 和 `changePage` 函数中的数据处理逻辑 |
+
+```typescript
+// 修改前
+list.value = res.data?.data || res.data?.results || []
+
+// 修改后
+list.value = res.data?.items || res.data?.data || res.data?.results || []
+total.value = res.data?.total || list.value.length
+```
+
+**修改文件**：
+- `wgx_new/frontend/src/views/admin/ContractsView.vue`
+
+**效果**：合同列表现在可以正常显示数据库中的记录了。
+
+---
 
 ---
 

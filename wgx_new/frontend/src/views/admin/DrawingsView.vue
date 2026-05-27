@@ -75,15 +75,16 @@
         <div v-else class="empty-state">暂无图纸数据</div>
 
         <!-- 分页 -->
-        <div class="pagination-wrapper mt-3" v-if="total > 0">
+        <div class="pagination-wrapper mt-3">
           <el-pagination
-            v-model:current-page="pagination.page"
-            v-model:page-size="pagination.pageSize"
+            :current-page="pagination.page"
+            :page-size="pagination.pageSize"
             :total="total"
             :page-sizes="[10, 20, 50, 100]"
             layout="total, sizes, prev, pager, next, jumper"
-            @size-change="fetchList"
-            @current-change="fetchList"
+            :hide-on-single-page="false"
+            @size-change="handleSizeChange"
+            @current-change="handleCurrentChange"
           />
         </div>
       </div>
@@ -172,12 +173,24 @@ async function fetchList() {
       drawing_type: filters.value.drawing_type || undefined,
     }
     const res = await drawingApi.list(params)
-    list.value = res.data?.data || res.data?.results || []
+    // 后端返回格式：{total, page, page_size, total_pages, items}
+    list.value = res.data?.items || res.data?.data || res.data?.results || []
     total.value = res.data?.total || 0
   } catch (e) {
     list.value = []
     total.value = 0
   }
+}
+
+function handleSizeChange(pageSize: number) {
+  pagination.value.pageSize = pageSize
+  pagination.value.page = 1
+  fetchList()
+}
+
+function handleCurrentChange(page: number) {
+  pagination.value.page = page
+  fetchList()
 }
 
 function formatDate(dateStr: string) {
@@ -267,5 +280,5 @@ onMounted(() => {
 .btn-sm { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
 .btn-outline-primary { border: 1px solid #667eea; color: #667eea; }
 .btn-outline-danger { border: 1px solid #e74c3c; color: #e74c3c; }
-.pagination-wrapper { display: flex; justify-content: center; }
+.pagination-wrapper { display: flex; justify-content: center; min-height: 40px; }
 </style>

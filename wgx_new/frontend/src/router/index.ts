@@ -52,6 +52,13 @@ const router = createRouter({
         { path: 'hazards', name: 'Hazards', component: () => import('@/views/admin/HazardsView.vue') },
       ],
     },
+    // 全屏大屏页面
+    {
+      path: '/screen',
+      name: 'Screen',
+      component: () => import('../views/ScreenView.vue'),
+      meta: { requiresAuth: false }
+    },
     // 404 兜底
     { path: '/:pathMatch(.*)*', redirect: '/login' },
   ],

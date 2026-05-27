@@ -140,6 +140,13 @@ export const planApi = {
   create: (data: any) => http.post('/design/plan/create', data),
   update: (id: number, data: any) => http.put(`/design/plan/update/${id}`, data),
   delete: (id: number) => http.delete(`/design/plan/delete/${id}`),
+  uploadImage: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return http.post('/design/plan/upload-image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
 }
 
 export const drawingApi = {

@@ -242,7 +242,8 @@ async function fetchList() {
   }
   try {
     const res = await managementApi.contractList(params)
-    list.value = res.data?.data || res.data?.results || []
+    // 后端返回格式：{total, page, page_size, total_pages, items}
+    list.value = res.data?.items || res.data?.data || res.data?.results || []
     total.value = res.data?.total || list.value.length
   } catch {
     list.value = []
@@ -258,7 +259,9 @@ function changePage(page: number) {
     ...filters.value
   }
   managementApi.contractList(params).then(res => {
-    list.value = res.data?.data || res.data?.results || []
+    // 后端返回格式：{total, page, page_size, total_pages, items}
+    list.value = res.data?.items || res.data?.data || res.data?.results || []
+    total.value = res.data?.total || list.value.length
   }).catch(() => {})
 }
 

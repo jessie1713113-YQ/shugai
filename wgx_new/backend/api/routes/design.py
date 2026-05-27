@@ -3,10 +3,12 @@
 包含规划方案和设计图纸的 CRUD 操作
 """
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from datetime import datetime
+from pathlib import Path
+import uuid
 
 from database import get_db
 from models import DesignPlan, DesignDrawing, Community, RenewalProject
@@ -16,6 +18,7 @@ from schemas.design import (
 )
 from auth import require_admin, get_current_admin_id
 from utils import paginate, success_response, update_model_instance
+from config import settings
 
 router = APIRouter(prefix="/api/design", tags=["方案设计"])
 
@@ -136,6 +139,34 @@ def plan_update(
     update_model_instance(plan, update_data)
     db.commit()
     return success_response("方案更新成功")
+
+
+@router.post("/plan/upload-image")
+def plan_upload_image(
+    file: UploadFile = File(...),
+    admin_id: int = Depends(get_current_admin_id),
+):
+    """上传图片并返回 URL"""
+    # 验证文件类型
+    allowed_types = ["image/jpeg", "image/png", "image/gif", "image/webp"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="只支持 JPG, PNG, GIF, WEBP 格式")
+    
+    # 生成唯一文件名
+    ext = Path(file.filename).suffix if file.filename else ".jpg"
+    new_filename = f"{uuid.uuid4().hex}{ext}"
+    
+    # 保存文件
+    upload_dir = Path(settings.MEDIA_ROOT) / "plan_images"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    file_path = upload_dir / new_filename
+    
+    with open(file_path, "wb") as f:
+        f.write(file.file.read())
+    
+    # 返回访问 URL
+    image_url = f"/media/plan_images/{new_filename}"
+    return success_response("图片上传成功", {"url": image_url})
 
 
 @router.delete("/plan/delete/{plan_id}")
