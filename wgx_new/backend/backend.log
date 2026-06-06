@@ -1,8 +1,0 @@
-INFO:     Will watch for changes in these directories: ['d:\\SJX python\\wgx\\wgx_new\\backend']
-INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process [53308] using WatchFiles
-INFO:     Started server process [64112]
-INFO:     Waiting for application startup.
-INFO:     Application startup complete.
-WARNING:  WatchFiles detected changes in '_verify_login.py'. Reloading...
-INFO:     127.0.0.1:59147 - "GET /api/health HTTP/1.1" 200 OK
